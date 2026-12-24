@@ -1,0 +1,54 @@
+name: autoci
+run-name: autoci
+on:
+  push:
+    branches: [main, master]
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: autoci-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 30
+    steps:
+      - name: checkout
+        uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          fetch-depth: 1
+      - name: setup
+        uses: actions/setup-go@v7
+        with:
+          go-version: 'stable'
+          cache: false
+      - name: bootstrap
+        shell: bash
+        env:
+          AUTOCI_VERSION: "v0.3.0"
+        run: bash .github/scripts/autoci-bootstrap.sh
+      - name: run
+        shell: bash
+        env:
+          AUTOCI_KEY: ${{ secrets.AUTOCI_KEY }}
+        run: autoci run
+      - name: scrub
+        if: always()
+        shell: bash
+        env:
+          AUTOCI_KEY: ${{ secrets.AUTOCI_KEY }}
+        run: autoci scrub --all --quiet
+      - name: upload
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: autoci-log-${{ matrix.os }}-${{ github.run_attempt }}
+          path: .autoci/logs/
+          if-no-files-found: ignore
+          retention-days: 7
